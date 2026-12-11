@@ -155,19 +155,26 @@ fun HomeScreen(
             excludeId = if (replace) savedId else -1L,
         )
 
+        // 抽不到（例如库里只剩当前这一条）就保留原卡片，不要把它清空
+        if (picked == null) return
+
         dailyReview = picked
-        if (picked != null) {
-            dailyPrefs.edit()
-                .putString(KEY_DAILY_DATE, today)
-                .putLong(KEY_DAILY_ID, picked.item.id)
-                .apply()
-        }
+        dailyPrefs.edit()
+            .putString(KEY_DAILY_DATE, today)
+            .putLong(KEY_DAILY_ID, picked.item.id)
+            .apply()
     }
 
     LaunchedEffect(counts.total) {
-        when {
-            counts.total == 0 -> dailyReview = null
-            dailyReview == null -> loadDailyReview(replace = false)
+        if (counts.total == 0) {
+            dailyReview = null
+            return@LaunchedEffect
+        }
+        if (dailyReview == null) {
+            runCatching { loadDailyReview(replace = false) }
+                .onFailure { e ->
+                    Toast.makeText(context, "回顾加载失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
         }
     }
 
@@ -251,7 +258,15 @@ fun HomeScreen(
             DailyReviewCard(
                 entry = dailyReview,
                 onOpen = onItemClick,
-                onRefresh = { scope.launch { loadDailyReview(replace = true) } },
+                onRefresh = {
+                    scope.launch {
+                        runCatching { loadDailyReview(replace = true) }
+                            .onFailure { e ->
+                                Toast.makeText(context, "换一条失败：${e.message}", Toast.LENGTH_LONG)
+                                    .show()
+                            }
+                    }
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }

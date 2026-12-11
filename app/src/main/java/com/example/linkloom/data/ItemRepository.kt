@@ -40,16 +40,23 @@ class ItemRepository(private val db: LinkLoomDatabase) {
     fun observeItem(id: Long): Flow<ItemWithTags?> =
         itemDao.observeById(id).map { it.firstOrNull() }
 
-    suspend fun loadItem(id: Long): ItemWithTags? = itemDao.getById(id).firstOrNull()
+    suspend fun loadItem(id: Long): ItemWithTags? =
+        itemDao.observeById(id).first().firstOrNull()
 
     /**
      * 抽一条用于「今日回顾」：优先未读，未读抽不到就退到已读；归档不参与回顾。
      *
+     * 分两步查询：先用纯 SQL 随机取一个 id（不碰 @Relation），再用 Flow 取完整对象。
+     * 直接对 `@Transaction + suspend + @Relation` 的 DAO 方法做随机查询会让 Room
+     * 生成的代码抛 `Required value was null.`。
+     *
      * @param excludeId 刚看过的那条，换一条时避免重复
      */
     suspend fun pickRandomReview(excludeId: Long = -1L): ItemWithTags? {
-        itemDao.randomByStatus(ItemStatus.INBOX.name, excludeId).firstOrNull()?.let { return it }
-        return itemDao.randomByStatus(ItemStatus.READ.name, excludeId).firstOrNull()
+        val id = itemDao.randomIdByStatus(ItemStatus.INBOX.name, excludeId)
+            ?: itemDao.randomIdByStatus(ItemStatus.READ.name, excludeId)
+            ?: return null
+        return loadItem(id)
     }
 
     fun observeTags(): Flow<List<TagWithCount>> = tagDao.observeTagsWithCount()
