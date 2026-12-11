@@ -40,6 +40,18 @@ class ItemRepository(private val db: LinkLoomDatabase) {
     fun observeItem(id: Long): Flow<ItemWithTags?> =
         itemDao.observeById(id).map { it.firstOrNull() }
 
+    suspend fun loadItem(id: Long): ItemWithTags? = itemDao.getById(id).firstOrNull()
+
+    /**
+     * 抽一条用于「今日回顾」：优先未读，未读抽不到就退到已读；归档不参与回顾。
+     *
+     * @param excludeId 刚看过的那条，换一条时避免重复
+     */
+    suspend fun pickRandomReview(excludeId: Long = -1L): ItemWithTags? {
+        itemDao.randomByStatus(ItemStatus.INBOX.name, excludeId).firstOrNull()?.let { return it }
+        return itemDao.randomByStatus(ItemStatus.READ.name, excludeId).firstOrNull()
+    }
+
     fun observeTags(): Flow<List<TagWithCount>> = tagDao.observeTagsWithCount()
 
     val counts: Flow<LibraryCounts> = combine(

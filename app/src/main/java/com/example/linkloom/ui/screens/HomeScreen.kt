@@ -1,5 +1,6 @@
 package com.example.linkloom.ui.screens
 
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.linkloom.data.ItemRepository
+import com.example.linkloom.data.local.ItemWithTags
 import com.example.linkloom.data.model.ItemStatus
 import com.example.linkloom.data.model.LibraryCounts
+import com.example.linkloom.ui.components.DailyReviewCard
 import com.example.linkloom.ui.components.EmptyState
 import com.example.linkloom.ui.components.ItemCard
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +54,10 @@ import java.util.Date
 import java.util.Locale
 
 private data class FilterOption(val status: ItemStatus?, val label: String)
+
+private const val PREFS_DAILY_REVIEW = "linkloom_daily_review"
+private const val KEY_DAILY_DATE = "daily_date"
+private const val KEY_DAILY_ID = "daily_id"
 
 private val FILTERS = listOf(
     FilterOption(null, "全部"),
@@ -125,6 +133,44 @@ fun HomeScreen(
 
     var menuOpen by remember { mutableStateOf(false) }
 
+    // ---------- 今日回顾 ----------
+    // 每天固定推一条（跨天或换一条时才重新抽），未读优先，归档不参与。
+    val dailyPrefs = remember {
+        context.getSharedPreferences(PREFS_DAILY_REVIEW, Context.MODE_PRIVATE)
+    }
+    var dailyReview by remember { mutableStateOf<ItemWithTags?>(null) }
+
+    suspend fun loadDailyReview(replace: Boolean) {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date())
+        val savedDate = dailyPrefs.getString(KEY_DAILY_DATE, null)
+        val savedId = dailyPrefs.getLong(KEY_DAILY_ID, -1L)
+
+        val reused = if (!replace && savedDate == today && savedId > 0) {
+            repository.loadItem(savedId)
+        } else {
+            null
+        }
+
+        val picked = reused ?: repository.pickRandomReview(
+            excludeId = if (replace) savedId else -1L,
+        )
+
+        dailyReview = picked
+        if (picked != null) {
+            dailyPrefs.edit()
+                .putString(KEY_DAILY_DATE, today)
+                .putLong(KEY_DAILY_ID, picked.item.id)
+                .apply()
+        }
+    }
+
+    LaunchedEffect(counts.total) {
+        when {
+            counts.total == 0 -> dailyReview = null
+            dailyReview == null -> loadDailyReview(replace = false)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -198,6 +244,16 @@ fun HomeScreen(
                     ),
                 )
             }
+        }
+
+        // 只在「全部」视图下显示，避免和筛选结果对照不上
+        if (filter == null && dailyReview != null) {
+            DailyReviewCard(
+                entry = dailyReview,
+                onOpen = onItemClick,
+                onRefresh = { scope.launch { loadDailyReview(replace = true) } },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
         }
 
         if (entries.isEmpty()) {

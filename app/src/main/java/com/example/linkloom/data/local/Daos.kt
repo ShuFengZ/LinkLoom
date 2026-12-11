@@ -35,6 +35,24 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     fun observeById(id: Long): Flow<List<ItemWithTags>>
 
+    @Transaction
+    @Query("SELECT * FROM items WHERE id = :id")
+    suspend fun getById(id: Long): List<ItemWithTags>
+
+    /**
+     * 「今日回顾」的候选池：指定状态下随机取一条，可用 excludeId 避开刚看过的那条。
+     */
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM items
+        WHERE status = :status AND id != :excludeId
+        ORDER BY RANDOM()
+        LIMIT 1
+        """
+    )
+    suspend fun randomByStatus(status: String, excludeId: Long): List<ItemWithTags>
+
     /**
      * 标题 / 摘句 / 备注 / 作者 / 标签名 全字段模糊匹配。
      * keyword 为空字符串时返回全部，方便搜索页复用同一个 Flow。

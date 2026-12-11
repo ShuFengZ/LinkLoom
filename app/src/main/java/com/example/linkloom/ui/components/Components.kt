@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -332,8 +333,7 @@ fun ScreenTopBar(
     }
 }
 
-/** 编辑态下的标签 chip，点一下即移除 */
-@Composable
+/** 编辑态下的标签 chip，点一下即移除 */@Composable
 fun EditableTagChip(name: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
     Row(
@@ -357,5 +357,93 @@ fun EditableTagChip(name: String, onRemove: () -> Unit, modifier: Modifier = Mod
                 .padding(start = 3.dp)
                 .size(12.dp),
         )
+    }
+}
+
+/**
+ * 首页的「今日回顾」卡片。用 primaryContainer 底色与普通白卡区分，
+ * 点卡片进详情，点右上角换一条。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DailyReviewCard(
+    entry: ItemWithTags?,
+    onOpen: (Long) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (entry == null) return
+
+    val item = entry.item
+    val source = ItemSource.fromName(item.source)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            modifier = Modifier
+                .clickable { onOpen(item.id) }
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "今日回顾",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "换一条",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 8.dp),
+            ) {
+                SourceBadge(source)
+                Text(
+                    text = item.author.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .weight(1f),
+                )
+                Text(
+                    text = formatRelativeTime(item.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+            )
+
+            if (entry.tags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    entry.tags.take(4).forEach { TagPill(it) }
+                }
+            }
+        }
     }
 }
