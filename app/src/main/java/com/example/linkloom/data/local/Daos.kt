@@ -57,6 +57,13 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE url IN (:urls)")
     fun observeByUrls(urls: List<String>): Flow<List<ItemWithTags>>
 
+    @Transaction
+    @Query("SELECT * FROM items WHERE source = :source ORDER BY createdAt DESC")
+    fun observeBySource(source: String): Flow<List<ItemWithTags>>
+
+    @Query("SELECT source, COUNT(*) AS itemCount FROM items GROUP BY source")
+    fun observeSourceCounts(): Flow<List<SourceCount>>
+
     /**
      * 标题 / 摘句 / 备注 / 作者 / 标签名 全字段模糊匹配。
      * keyword 为空字符串时返回全部，方便搜索页复用同一个 Flow。

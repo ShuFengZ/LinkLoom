@@ -86,3 +86,11 @@ data class TagWithCount(
     val colorIndex: Int,
     val itemCount: Int,
 )
+
+/**
+ * 来源平台 + 该平台下的收藏数量。
+ */
+data class SourceCount(
+    val source: String,
+    val itemCount: Int,
+)

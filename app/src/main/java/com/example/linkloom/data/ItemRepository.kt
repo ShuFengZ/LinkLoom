@@ -5,6 +5,7 @@ import com.example.linkloom.data.local.ItemEntity
 import com.example.linkloom.data.local.ItemTagCrossRef
 import com.example.linkloom.data.local.ItemWithTags
 import com.example.linkloom.data.local.LinkLoomDatabase
+import com.example.linkloom.data.local.SourceCount
 import com.example.linkloom.data.local.TagEntity
 import com.example.linkloom.data.local.TagWithCount
 import com.example.linkloom.data.model.ImportResult
@@ -34,6 +35,11 @@ class ItemRepository(private val db: LinkLoomDatabase) {
         itemDao.observeByStatus(status.name)
 
     fun observeByTag(tagId: Long): Flow<List<ItemWithTags>> = itemDao.observeByTag(tagId)
+
+    fun observeBySource(source: ItemSource): Flow<List<ItemWithTags>> =
+        itemDao.observeBySource(source.name)
+
+    fun observeSourceCounts(): Flow<List<SourceCount>> = itemDao.observeSourceCounts()
 
     fun search(keyword: String): Flow<List<ItemWithTags>> = itemDao.search(keyword.trim())
 

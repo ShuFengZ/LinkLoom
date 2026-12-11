@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -33,6 +34,7 @@ import com.example.linkloom.ui.screens.DetailScreen
 import com.example.linkloom.ui.screens.HomeScreen
 import com.example.linkloom.ui.screens.SaveDraftScreen
 import com.example.linkloom.ui.screens.SearchScreen
+import com.example.linkloom.ui.screens.SourcesScreen
 import com.example.linkloom.ui.screens.TagItemsScreen
 import com.example.linkloom.ui.screens.TagsScreen
 import com.example.linkloom.ui.theme.LinkLoomTheme
@@ -130,18 +132,24 @@ private fun MainTabs(
                 NavigationBarItem(
                     selected = tabIndex == 0,
                     onClick = { onTabChange(0) },
-                    icon = { Icon(Icons.Default.List, contentDescription = null) },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
                     label = { Text("全部") },
                 )
                 NavigationBarItem(
                     selected = tabIndex == 1,
                     onClick = { onTabChange(1) },
-                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
-                    label = { Text("标签") },
+                    icon = { Icon(Icons.Default.List, contentDescription = null) },
+                    label = { Text("平台") },
                 )
                 NavigationBarItem(
                     selected = tabIndex == 2,
                     onClick = { onTabChange(2) },
+                    icon = { Icon(Icons.Default.Star, contentDescription = null) },
+                    label = { Text("标签") },
+                )
+                NavigationBarItem(
+                    selected = tabIndex == 3,
+                    onClick = { onTabChange(3) },
                     icon = { Icon(Icons.Default.Search, contentDescription = null) },
                     label = { Text("搜索") },
                 )
@@ -161,7 +169,8 @@ private fun MainTabs(
         Box(modifier = Modifier.padding(innerPadding)) {
             when (tabIndex) {
                 0 -> HomeScreen(repository = repository, onItemClick = onItemClick)
-                1 -> TagsScreen(repository = repository, onTagClick = { tag ->
+                1 -> SourcesScreen(repository = repository, onItemClick = onItemClick)
+                2 -> TagsScreen(repository = repository, onTagClick = { tag ->
                     onTagClick(tag.id, tag.name)
                 })
                 else -> SearchScreen(repository = repository, onItemClick = onItemClick)
