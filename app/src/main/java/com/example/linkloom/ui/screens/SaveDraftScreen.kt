@@ -12,17 +12,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +39,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.linkloom.data.ItemRepository
+import com.example.linkloom.data.local.ItemWithTags
 import com.example.linkloom.domain.ShareParser
 import com.example.linkloom.ui.components.EditableTagChip
 import com.example.linkloom.ui.components.ScreenTopBar
 import com.example.linkloom.ui.components.SourceBadge
+import com.example.linkloom.ui.util.formatRelativeTime
 import kotlinx.coroutines.launch
 
 /**
@@ -60,6 +67,12 @@ fun SaveDraftScreen(
     var tags by remember(parsed) { mutableStateOf(parsed?.suggestedTags.orEmpty()) }
     var tagInput by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+
+    // 判重：链接变化时重新查一次，命中就提示（不阻止保存）
+    var duplicate by remember { mutableStateOf<ItemWithTags?>(null) }
+    LaunchedEffect(parsed?.url) {
+        duplicate = runCatching { repository.findDuplicate(parsed?.url) }.getOrNull()
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -128,6 +141,14 @@ fun SaveDraftScreen(
                     modifier = Modifier.padding(top = 12.dp, start = 4.dp),
                 )
             } else {
+                val dup = duplicate
+                if (dup != null) {
+                    DuplicateNotice(
+                        entry = dup,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -265,6 +286,48 @@ fun SaveDraftScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 已收藏提示。只提醒不拦截 —— 用户有可能确实想再存一份。
+ */
+@Composable
+private fun DuplicateNotice(entry: ItemWithTags, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "这条已经收藏过了",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = "${formatRelativeTime(entry.item.createdAt)} · ${entry.item.title}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
             }
         }
     }

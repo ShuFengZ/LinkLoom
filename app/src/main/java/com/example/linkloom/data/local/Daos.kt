@@ -50,6 +50,14 @@ interface ItemDao {
     suspend fun randomIdByStatus(status: String, excludeId: Long): Long?
 
     /**
+     * 判重查询：传入原始链接的若干种写法，命中任意一个即视为重复。
+     * 同样用 Flow 版本，避开 `@Transaction + suspend + @Relation` 的坑。
+     */
+    @Transaction
+    @Query("SELECT * FROM items WHERE url IN (:urls)")
+    fun observeByUrls(urls: List<String>): Flow<List<ItemWithTags>>
+
+    /**
      * 标题 / 摘句 / 备注 / 作者 / 标签名 全字段模糊匹配。
      * keyword 为空字符串时返回全部，方便搜索页复用同一个 Flow。
      */

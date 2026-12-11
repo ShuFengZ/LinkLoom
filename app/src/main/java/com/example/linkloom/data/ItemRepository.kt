@@ -44,6 +44,15 @@ class ItemRepository(private val db: LinkLoomDatabase) {
         itemDao.observeById(id).first().firstOrNull()
 
     /**
+     * 查这条链接是不是已经收藏过。返回已有的那条，没有则 null。
+     */
+    suspend fun findDuplicate(url: String?): ItemWithTags? {
+        val candidates = UrlKey.candidates(url)
+        if (candidates.isEmpty()) return null
+        return itemDao.observeByUrls(candidates).first().firstOrNull()
+    }
+
+    /**
      * 抽一条用于「今日回顾」：优先未读，未读抽不到就退到已读；归档不参与回顾。
      *
      * 分两步查询：先用纯 SQL 随机取一个 id（不碰 @Relation），再用 Flow 取完整对象。
