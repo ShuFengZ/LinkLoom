@@ -2,6 +2,7 @@ package com.example.linkloom.ui.screens
 
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -26,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,9 +46,13 @@ import com.example.linkloom.data.ItemRepository
 import com.example.linkloom.data.local.ItemWithTags
 import com.example.linkloom.data.model.ItemStatus
 import com.example.linkloom.data.model.LibraryCounts
+import com.example.linkloom.ui.components.AddTagDialog
+import com.example.linkloom.ui.components.BatchActionBar
 import com.example.linkloom.ui.components.DailyReviewCard
 import com.example.linkloom.ui.components.EmptyState
 import com.example.linkloom.ui.components.ItemCard
+import com.example.linkloom.ui.components.SelectionController
+import com.example.linkloom.ui.components.SelectionTopBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +77,7 @@ private val FILTERS = listOf(
 fun HomeScreen(
     repository: ItemRepository,
     onItemClick: (Long) -> Unit,
+    onSelectionChange: (Boolean) -> Unit = {},
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = selectedFilter?.let { ItemStatus.fromName(it) }
@@ -178,122 +186,219 @@ fun HomeScreen(
         }
     }
 
+    // ---------- 多选 ----------
+    val selection = remember { SelectionController() }
+    var showTagDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = selection.active) { selection.clear() }
+
+    // 多选时隐藏 FAB，否则它会压在批量操作栏的「删除」上
+    LaunchedEffect(selection.active) { onSelectionChange(selection.active) }
+
+    fun runBatch(action: suspend (List<Long>) -> Unit, messageFor: (Int) -> String) {
+        val ids = selection.ids.toList()
+        val picked = ids.size
+        scope.launch {
+            runCatching { action(ids) }
+                .onSuccess {
+                    Toast.makeText(context, messageFor(picked), Toast.LENGTH_SHORT).show()
+                    selection.clear()
+                }
+                .onFailure { e ->
+                    Toast.makeText(context, "操作失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "LinkLoom",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = if (counts.total == 0) {
-                        "把散落在抖音、B站、微信里的好东西收进来"
-                    } else {
-                        "共 ${counts.total} 条 · ${counts.inbox} 条待读"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "备份与恢复",
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("导出备份") },
-                        enabled = counts.total > 0,
-                        onClick = {
-                            menuOpen = false
-                            val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
-                            exportLauncher.launch("LinkLoom-$stamp.json")
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("从备份恢复") },
-                        onClick = {
-                            menuOpen = false
-                            importLauncher.launch(arrayOf("*/*"))
-                        },
-                    )
-                }
-            }
-        }
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(FILTERS.size) { index ->
-                val option = FILTERS[index]
-                FilterChip(
-                    selected = (option.status == null && selectedFilter == null) ||
-                        (option.status != null && option.status.name == selectedFilter),
-                    onClick = { selectedFilter = option.status?.name },
-                    label = { Text(option.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
-
-        // 只在「全部」视图下显示，避免和筛选结果对照不上
-        if (filter == null && dailyReview != null) {
-            DailyReviewCard(
-                entry = dailyReview,
-                onOpen = onItemClick,
-                onRefresh = {
-                    scope.launch {
-                        runCatching { loadDailyReview(replace = true) }
-                            .onFailure { e ->
-                                Toast.makeText(context, "换一条失败：${e.message}", Toast.LENGTH_LONG)
-                                    .show()
-                            }
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-        }
-
-        if (entries.isEmpty()) {
-            EmptyState(
-                title = if (counts.total == 0) "收藏夹还是空的" else "这个分类下没有内容",
-                subtitle = if (counts.total == 0) {
-                    "在抖音、B站、微信里点「分享」，选择 LinkLoom 就能收进来。"
-                } else {
-                    "换个筛选条件看看，或者分享一条新的进来。"
-                },
-                icon = Icons.Default.Star,
+        if (selection.active) {
+            SelectionTopBar(
+                count = selection.count,
+                onClose = { selection.clear() },
+                onSelectAll = { selection.selectAll(entries.map { it.item.id }) },
             )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(entries, key = { it.item.id }) { entry ->
-                    ItemCard(
-                        entry = entry,
-                        onClick = { onItemClick(entry.item.id) },
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "LinkLoom",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
+                    Text(
+                        text = if (counts.total == 0) {
+                            "把散落在抖音、B站、微信里的好东西收进来"
+                        } else {
+                            "共 ${counts.total} 条 · ${counts.inbox} 条待读"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "备份与恢复",
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("导出备份") },
+                            enabled = counts.total > 0,
+                            onClick = {
+                                menuOpen = false
+                                val stamp =
+                                    SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
+                                exportLauncher.launch("LinkLoom-$stamp.json")
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("从备份恢复") },
+                            onClick = {
+                                menuOpen = false
+                                importLauncher.launch(arrayOf("*/*"))
+                            },
+                        )
+                    }
                 }
             }
         }
+
+        if (!selection.active) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(FILTERS.size) { index ->
+                    val option = FILTERS[index]
+                    FilterChip(
+                        selected = (option.status == null && selectedFilter == null) ||
+                            (option.status != null && option.status.name == selectedFilter),
+                        onClick = { selectedFilter = option.status?.name },
+                        label = { Text(option.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
+            }
+
+            // 只在「全部」视图下显示，避免和筛选结果对照不上
+            if (filter == null && dailyReview != null) {
+                DailyReviewCard(
+                    entry = dailyReview,
+                    onOpen = onItemClick,
+                    onRefresh = {
+                        scope.launch {
+                            runCatching { loadDailyReview(replace = true) }
+                                .onFailure { e ->
+                                    Toast.makeText(
+                                        context,
+                                        "换一条失败：${e.message}",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            if (entries.isEmpty()) {
+                EmptyState(
+                    title = if (filter == null) "还没有收藏" else "这个筛选下没有内容",
+                    subtitle = "在抖音、小红书、B站、微信或美团点分享，选中 LinkLoom 就能收进来。",
+                    icon = Icons.Default.Star,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 96.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(entries, key = { it.item.id }) { entry ->
+                        ItemCard(
+                            entry = entry,
+                            onClick = {
+                                if (selection.active) {
+                                    selection.toggle(entry.item.id)
+                                } else {
+                                    onItemClick(entry.item.id)
+                                }
+                            },
+                            onLongClick = { selection.start(entry.item.id) },
+                            selected = entry.item.id in selection.ids,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selection.active) {
+            BatchActionBar(
+                onAddTag = { showTagDialog = true },
+                onArchive = {
+                    runBatch(
+                        action = { ids -> repository.setStatusFor(ids, ItemStatus.ARCHIVED) },
+                        messageFor = { n -> "已归档 $n 条" },
+                    )
+                },
+                onDelete = { showDeleteConfirm = true },
+            )
+        }
+    }
+
+    if (showTagDialog) {
+        AddTagDialog(
+            onDismiss = { showTagDialog = false },
+            onConfirm = { name ->
+                runBatch(
+                    action = { ids -> repository.addTagTo(ids, name) },
+                    messageFor = { n -> "已给 $n 条加上 #$name" },
+                )
+            },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("删除选中的 ${selection.count} 条？") },
+            text = { Text("删除后无法恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        runBatch(
+                            action = { ids -> repository.deleteItems(ids) },
+                            messageFor = { n -> "已删除 $n 条" },
+                        )
+                    },
+                ) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
+            },
+        )
     }
 }

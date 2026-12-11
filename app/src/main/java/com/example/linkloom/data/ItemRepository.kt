@@ -119,6 +119,26 @@ class ItemRepository(private val db: LinkLoomDatabase) {
 
     suspend fun deleteItem(id: Long) = itemDao.deleteById(id)
 
+    // ---------- 批量操作 ----------
+
+    suspend fun setStatusFor(ids: Collection<Long>, status: ItemStatus) {
+        if (ids.isEmpty()) return
+        itemDao.updateStatusByIds(ids.toList(), status.name, System.currentTimeMillis())
+    }
+
+    suspend fun deleteItems(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        itemDao.deleteByIds(ids.toList())
+    }
+
+    suspend fun addTagTo(ids: Collection<Long>, name: String) {
+        val clean = name.trim().removePrefix("#").trim()
+        if (ids.isEmpty() || clean.isEmpty()) return
+        db.withTransaction {
+            ids.forEach { attachTags(it, listOf(clean)) }
+        }
+    }
+
     // ---------- 标签 ----------
 
     suspend fun createTag(name: String): Long {

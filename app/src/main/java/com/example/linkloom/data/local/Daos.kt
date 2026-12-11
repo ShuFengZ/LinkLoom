@@ -64,6 +64,14 @@ interface ItemDao {
     @Query("SELECT source, COUNT(*) AS itemCount FROM items GROUP BY source")
     fun observeSourceCounts(): Flow<List<SourceCount>>
 
+    // ---------- 批量操作 ----------
+
+    @Query("UPDATE items SET status = :status, updatedAt = :now WHERE id IN (:ids)")
+    suspend fun updateStatusByIds(ids: List<Long>, status: String, now: Long)
+
+    @Query("DELETE FROM items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     /**
      * 标题 / 摘句 / 备注 / 作者 / 标签名 全字段模糊匹配。
      * keyword 为空字符串时返回全部，方便搜索页复用同一个 Flow。

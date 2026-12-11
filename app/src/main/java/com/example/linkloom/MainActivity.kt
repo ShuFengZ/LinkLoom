@@ -22,9 +22,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -122,6 +124,11 @@ private fun MainTabs(
     onTagClick: (Long, String) -> Unit,
     onAdd: () -> Unit,
 ) {
+    // 页面进入多选时通知这里，把 FAB 收起来，否则会盖住批量操作栏
+    var selecting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(tabIndex) { selecting = false }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -156,20 +163,30 @@ private fun MainTabs(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAdd,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(18.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "添加收藏")
+            if (!selecting) {
+                FloatingActionButton(
+                    onClick = onAdd,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "添加收藏")
+                }
             }
         },
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
             when (tabIndex) {
-                0 -> HomeScreen(repository = repository, onItemClick = onItemClick)
-                1 -> SourcesScreen(repository = repository, onItemClick = onItemClick)
+                0 -> HomeScreen(
+                    repository = repository,
+                    onItemClick = onItemClick,
+                    onSelectionChange = { selecting = it },
+                )
+                1 -> SourcesScreen(
+                    repository = repository,
+                    onItemClick = onItemClick,
+                    onSelectionChange = { selecting = it },
+                )
                 2 -> TagsScreen(repository = repository, onTagClick = { tag ->
                     onTagClick(tag.id, tag.name)
                 })
