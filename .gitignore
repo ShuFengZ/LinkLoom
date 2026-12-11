@@ -1,0 +1,26 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Kotlin 2.x 构建会话缓存
+.kotlin/
+
+# AI 助手工作区（个人记忆与日志，不入库）
+.workbuddy/
+
+# 构建产物
+*.apk
+*.aab
+*.hprof

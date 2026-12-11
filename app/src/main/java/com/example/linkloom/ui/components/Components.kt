@@ -1,0 +1,361 @@
+package com.example.linkloom.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.linkloom.data.local.ItemWithTags
+import com.example.linkloom.data.local.TagEntity
+import com.example.linkloom.data.local.TagWithCount
+import com.example.linkloom.data.model.ItemSource
+import com.example.linkloom.data.model.ItemStatus
+import com.example.linkloom.ui.theme.Blue600
+import com.example.linkloom.ui.theme.SourceBilibili
+import com.example.linkloom.ui.theme.SourceDouyin
+import com.example.linkloom.ui.theme.SourceNote
+import com.example.linkloom.ui.theme.SourceMeituan
+import com.example.linkloom.ui.theme.SourceWeb
+import com.example.linkloom.ui.theme.SourceWechat
+import com.example.linkloom.ui.theme.SourceXiaohongshu
+import com.example.linkloom.ui.theme.TagPalette
+import com.example.linkloom.ui.util.formatRelativeTime
+
+fun sourceColor(source: ItemSource): Color = when (source) {
+    ItemSource.DOUYIN -> SourceDouyin
+    ItemSource.BILIBILI -> SourceBilibili
+    ItemSource.WECHAT -> SourceWechat
+    ItemSource.XIAOHONGSHU -> SourceXiaohongshu
+    ItemSource.MEITUAN -> SourceMeituan
+    ItemSource.WEB -> SourceWeb
+    ItemSource.NOTE -> SourceNote
+}
+
+fun tagColor(colorIndex: Int): Color = TagPalette[Math.floorMod(colorIndex, TagPalette.size)]
+
+@Composable
+fun SourceBadge(source: ItemSource, modifier: Modifier = Modifier) {
+    val color = sourceColor(source)
+    Text(
+        text = source.label,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+fun TagPill(tag: TagEntity, modifier: Modifier = Modifier) {
+    val color = tagColor(tag.colorIndex)
+    Text(
+        text = "#${tag.name}",
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(color.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * 没有封面图可用，卡片完全靠排版撑住：
+ * 左侧来源色条 → 徽标与时间 → 标题 → 摘句 → 标签。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ItemCard(
+    entry: ItemWithTags,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val item = entry.item
+    val source = ItemSource.fromName(item.source)
+    val status = ItemStatus.fromName(item.status)
+    val accent = sourceColor(source)
+    val shape = RoundedCornerShape(18.dp)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                .height(IntrinsicSize.Min),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accent),
+            )
+            Column(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SourceBadge(source)
+                    Text(
+                        text = item.author.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .weight(1f),
+                    )
+                    if (status == ItemStatus.INBOX) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = formatRelativeTime(item.createdAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+
+                val excerpt = item.excerpt
+                if (!excerpt.isNullOrBlank() && excerpt != item.title) {
+                    Text(
+                        text = excerpt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                }
+
+                if (entry.tags.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        entry.tags.take(4).forEach { TagPill(it) }
+                        if (entry.tags.size > 4) {
+                            Text(
+                                text = "+${entry.tags.size - 4}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyState(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 36.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Blue600,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 18.dp),
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TagCountRow(
+    tag: TagWithCount,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val color = tagColor(tag.colorIndex)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = tag.name,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f),
+        )
+        Text(
+            text = "${tag.itemCount}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 二级页面统一顶栏：可选返回键 + 标题 + 右侧操作区。
+ */
+@Composable
+fun ScreenTopBar(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onBack == null) 16.dp else 2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        actions()
+    }
+}
+
+/** 编辑态下的标签 chip，点一下即移除 */
+@Composable
+fun EditableTagChip(name: String, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(color.copy(alpha = 0.10f))
+            .clickable(onClick = onRemove)
+            .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "#$name",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+        )
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "移除标签",
+            tint = color,
+            modifier = Modifier
+                .padding(start = 3.dp)
+                .size(12.dp),
+        )
+    }
+}

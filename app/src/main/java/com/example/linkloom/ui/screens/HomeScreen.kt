@@ -1,0 +1,184 @@
+package com.example.linkloom.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.linkloom.data.ItemRepository
+import com.example.linkloom.data.model.ItemStatus
+import com.example.linkloom.data.model.LibraryCounts
+import com.example.linkloom.ui.components.EmptyState
+import com.example.linkloom.ui.components.ItemCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class FilterOption(val status: ItemStatus?, val label: String)
+
+private val FILTERS = listOf(
+    FilterOption(null, "全部"),
+    FilterOption(ItemStatus.INBOX, "未读"),
+    FilterOption(ItemStatus.READ, "已读"),
+    FilterOption(ItemStatus.ARCHIVED, "归档"),
+)
+
+@Composable
+fun HomeScreen(
+    repository: ItemRepository,
+    onItemClick: (Long) -> Unit,
+) {
+    var selectedFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val filter = selectedFilter?.let { ItemStatus.fromName(it) }
+
+    val entriesFlow = remember(filter) {
+        if (filter == null) repository.observeAll() else repository.observeByStatus(filter)
+    }
+    val entries by entriesFlow.collectAsState(initial = emptyList())
+    val counts by repository.counts.collectAsState(initial = LibraryCounts())
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = runCatching {
+                val json = repository.exportJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("无法写入所选位置")
+                }
+            }
+            Toast.makeText(
+                context,
+                if (result.isSuccess) "备份已导出" else "导出失败：${result.exceptionOrNull()?.message}",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "LinkLoom",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = if (counts.total == 0) {
+                        "把散落在抖音、B站、微信里的好东西收进来"
+                    } else {
+                        "共 ${counts.total} 条 · ${counts.inbox} 条待读"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
+                    exportLauncher.launch("LinkLoom-$stamp.json")
+                },
+                enabled = counts.total > 0,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "导出备份",
+                    tint = if (counts.total > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(FILTERS.size) { index ->
+                val option = FILTERS[index]
+                FilterChip(
+                    selected = (option.status == null && selectedFilter == null) ||
+                        (option.status != null && option.status.name == selectedFilter),
+                    onClick = { selectedFilter = option.status?.name },
+                    label = { Text(option.label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
+            }
+        }
+
+        if (entries.isEmpty()) {
+            EmptyState(
+                title = if (counts.total == 0) "收藏夹还是空的" else "这个分类下没有内容",
+                subtitle = if (counts.total == 0) {
+                    "在抖音、B站、微信里点「分享」，选择 LinkLoom 就能收进来。"
+                } else {
+                    "换个筛选条件看看，或者分享一条新的进来。"
+                },
+                icon = Icons.Default.Star,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(entries, key = { it.item.id }) { entry ->
+                    ItemCard(
+                        entry = entry,
+                        onClick = { onItemClick(entry.item.id) },
+                    )
+                }
+            }
+        }
+    }
+}
