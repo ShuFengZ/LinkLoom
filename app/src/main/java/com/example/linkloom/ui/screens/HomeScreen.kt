@@ -211,6 +211,11 @@ fun HomeScreen(
         }
     }
 
+    // 选中的全是已读时，按钮反过来变成「标为未读」
+    val selectedEntries = entries.filter { it.item.id in selection.ids }
+    val allSelectedRead = selectedEntries.isNotEmpty() &&
+        selectedEntries.all { ItemStatus.fromName(it.item.status) == ItemStatus.READ }
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (selection.active) {
             SelectionTopBar(
@@ -356,6 +361,16 @@ fun HomeScreen(
 
         if (selection.active) {
             BatchActionBar(
+                markLabel = if (allSelectedRead) "未读" else "已读",
+                onMark = {
+                    val target = if (allSelectedRead) ItemStatus.INBOX else ItemStatus.READ
+                    runBatch(
+                        action = { ids -> repository.setStatusFor(ids, target) },
+                        messageFor = { n ->
+                            if (allSelectedRead) "已标为未读 $n 条" else "已标为已读 $n 条"
+                        },
+                    )
+                },
                 onAddTag = { showTagDialog = true },
                 onArchive = {
                     runBatch(

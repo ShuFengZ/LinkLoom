@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
@@ -502,6 +504,8 @@ fun SelectionTopBar(
 /** 多选模式下固定在底部的操作栏 */
 @Composable
 fun BatchActionBar(
+    markLabel: String,
+    onMark: () -> Unit,
     onAddTag: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
@@ -515,11 +519,12 @@ fun BatchActionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 4.dp, horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BatchAction(Icons.Default.Add, "加标签", onAddTag)
+            BatchAction(Icons.Default.Add, "标签", onAddTag)
+            BatchAction(Icons.Default.Check, markLabel, onMark)
             BatchAction(Icons.Default.Star, "归档", onArchive)
             BatchAction(Icons.Default.Delete, "删除", onDelete, danger = true)
         }
@@ -538,15 +543,23 @@ private fun BatchAction(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    TextButton(onClick = onClick) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = color,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(17.dp),
         )
-        Spacer(Modifier.width(6.dp))
-        Text(text = label, color = color)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            color = color,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+        )
     }
 }
 
