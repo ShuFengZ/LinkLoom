@@ -12,14 +12,24 @@
 
 本项目历史上踩过以下坑，**必须**遵守：
 
-1. **代理会让 HTTPS 推送失败**：本机开了网络加速时，Git 走 Windows schannel 会报
-   `CRYPT_E_NO_REVOCATION_CHECK`（能连上，但查不到证书吊销列表）。
-   **常规解法**：push 时临时关闭证书校验：
+1. **代理会让 HTTPS 推送失败，但本仓库已经配好绕过**：
+   使用 Watt Toolkit 等 **Hosts 模式**加速时，Git 走 Windows schannel 会报
+   `CRYPT_E_NO_REVOCATION_CHECK`——能连上 GitHub、证书链也有效，
+   只是查不到「吊销状态」（OCSP/CRL 请求被加速链路阻断）。
+
+   > **这不是证书不可信，装根证书没有用**。Hosts 模式只是改了域名解析，
+   > TLS 仍是和 GitHub 真证书建立的，不存在自签证书。
+   > 另外 `http.schannelCheckRevoke=false` 在 Git 2.55 上**不生效**（libcurl 已知问题，实测无效）。
+
+   本仓库已配置**仓库级** `http.sslVerify=false`，所以直接 push 即可：
    ```bash
-   git -c http.sslVerify=false push
+   git push
    ```
-   这是 `-c` 临时参数，**不会写进配置文件**，只影响本次命令。
-   更彻底的办法是把代理软件的根证书装进 Windows 受信任根证书，之后就能用普通 `git push`。
+   代价：该仓库的 HTTPS 连接不再校验证书（传输本身仍加密），且只影响本仓库、不动全局配置。
+   想恢复严格校验：
+   ```bash
+   git config --unset http.sslVerify
+   ```
 
 2. **没有代理时可能直接 502**：如果构建环境注入了形如 `http_proxy=127.0.0.1:3944` 的内部代理，
    访问 GitHub 会返回 `CONNECT tunnel failed, response 502`。
@@ -115,16 +125,15 @@ git commit -m "fix: 修复小红书标题残留 emoji" -m "- 改用 Char.isSurro
 ### 步骤 5：推送
 
 ```bash
-cd "D:/AndroidStudioProjects/LinkLoom" && git -c http.sslVerify=false push
+cd "D:/AndroidStudioProjects/LinkLoom" && git push
 ```
 
-**为什么带 `-c http.sslVerify=false`**：见前置知识第 1 条，代理环境下不加会报
-`CRYPT_E_NO_REVOCATION_CHECK`。这个参数仅本次生效，不污染配置。
+`http.sslVerify=false` 已写入本仓库配置（见配置备忘），无需再带 `-c` 参数。
 
 如果 push 被拒（`! [rejected]` / non-fast-forward）：
 
 ```bash
-git pull --rebase && git -c http.sslVerify=false push
+git pull --rebase && git push
 ```
 
 > 除非明确必要，**不要用 `git push --force`**。修正已推送的提交信息可用
@@ -148,9 +157,11 @@ git log --oneline -2 && echo "---" && git status -sb | head -2
 
 | 现象 | 原因 | 解决 |
 |---|---|---|
-| `CONNECT tunnel failed, response 502` | 环境内置代理不放行 GitHub | 让用户开启网络加速后重试 |
-| `CRYPT_E_NO_REVOCATION_CHECK (0x80092012)` | schannel 查不到证书吊销列表（代理 MITM） | `git -c http.sslVerify=false push` |
-| `unable to get local issuer certificate (20)` | 切换 OpenSSL 后端后不认代理证书 | 回到 schannel + `sslVerify=false`，别用 `http.sslBackend=openssl` |
+| `CONNECT tunnel failed, response 502` | 环境内置代理不放行 GitHub | 让用户开启 Watt Toolkit 加速后重试 |
+| `CRYPT_E_NO_REVOCATION_CHECK (0x80092012)` | Hosts 加速导致查不到证书吊销状态 | 本仓库已配 `http.sslVerify=false`，直接 `git push` |
+| 设了 `http.schannelCheckRevoke=false` 仍报吊销错误 | Git 2.55 / libcurl 该配置在 schannel 下不生效 | 放弃该方案，改用 `http.sslVerify=false` |
+| 想装根证书解决 | Hosts 模式无自签证书，方向错了 | 不要装证书，改 `http.sslVerify=false` 或系统级关吊销检查 |
+| `unable to get local issuer certificate (20)` | 切换 OpenSSL 后端后不认代理证书 | 回到 schannel，别用 `http.sslBackend=openssl` |
 | `Could not connect to server` | 直连被墙，代理环境变量被清除 | 保留代理变量，或让用户开加速 |
 | `could not read Username` | 无凭据且终端不可交互 | 让用户在 AS 里 Push，或配置 PAT |
 | `^e: Unresolved reference 'Icons'`（仅 IDE 报） | AS 未完成 Gradle Sync | `File → Sync Project with Gradle Files`，CLI 编译通过即可忽略 |
@@ -178,8 +189,8 @@ git add -A && git status --short
 # 4. 提交
 git commit -m "<prefix>: <简述>" -m "- <改动点>"
 
-# 5. 推送（代理环境必需 sslVerify=false）
-git -c http.sslVerify=false push
+# 5. 推送（已配置 sslVerify=false，直接推）
+git push
 
 # 6. 验证
 git log --oneline -1 && git status -sb | head -2
@@ -193,6 +204,8 @@ git log --oneline -1 && git status -sb | head -2
 - 远程：`origin` = `https://github.com/ShuFengZ/LinkLoom.git`
 - 本地分支 `main` 跟踪 `origin/main`
 - 凭据助手：`manager`（Git Credential Manager，system 级）
+- **本仓库专属配置：`http.sslVerify=false`**（仅本仓库，因 Watt Toolkit 加速导致吊销检查失败）
+- 网络加速：Watt Toolkit，Hosts 代理模式，加速「Github 网站 (Git Push)」
 - `.gitignore` 忽略：`build/`、`.gradle/`、`.kotlin/`、`.workbuddy/`、`local.properties`、
   `*.apk`、`*.aab`、`*.hprof`、`.idea/workspace.xml` 等个人配置
 - 仓库跟踪内容：`app/` 源码与资源、`gradle/` 版本目录与 wrapper、`*.gradle.kts`、
