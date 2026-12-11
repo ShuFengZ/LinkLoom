@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -93,6 +96,35 @@ fun HomeScreen(
         }
     }
 
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        ?: throw IllegalStateException("无法读取所选文件")
+                }
+                repository.importBackup(text)
+            }
+            result.onSuccess { r ->
+                val message = when {
+                    r.total == 0 -> "备份里没有收藏"
+                    r.skipped > 0 -> "已导入 ${r.imported} 条，跳过 ${r.skipped} 条重复"
+                    else -> "已导入 ${r.imported} 条"
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }.onFailure { e ->
+                Toast.makeText(context, "导入失败：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    var menuOpen by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -117,22 +149,34 @@ fun HomeScreen(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            IconButton(
-                onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
-                    exportLauncher.launch("LinkLoom-$stamp.json")
-                },
-                enabled = counts.total > 0,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = "导出备份",
-                    tint = if (counts.total > 0) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "备份与恢复",
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("导出备份") },
+                        enabled = counts.total > 0,
+                        onClick = {
+                            menuOpen = false
+                            val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
+                            exportLauncher.launch("LinkLoom-$stamp.json")
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("从备份恢复") },
+                        onClick = {
+                            menuOpen = false
+                            importLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                }
             }
         }
 

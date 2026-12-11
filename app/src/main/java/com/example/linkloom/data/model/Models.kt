@@ -56,3 +56,15 @@ data class LibraryCounts(
     val read: Int = 0,
     val archived: Int = 0,
 )
+
+/**
+ * 从 JSON 备份恢复的结果。
+ */
+data class ImportResult(
+    /** 实际写入的条数 */
+    val imported: Int,
+    /** 因重复被跳过的条数 */
+    val skipped: Int,
+    /** 备份文件里的总条数 */
+    val total: Int,
+)

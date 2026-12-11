@@ -7,6 +7,7 @@ import com.example.linkloom.data.local.ItemWithTags
 import com.example.linkloom.data.local.LinkLoomDatabase
 import com.example.linkloom.data.local.TagEntity
 import com.example.linkloom.data.local.TagWithCount
+import com.example.linkloom.data.model.ImportResult
 import com.example.linkloom.data.model.ItemSource
 import com.example.linkloom.data.model.ItemStatus
 import com.example.linkloom.data.model.LibraryCounts
@@ -15,8 +16,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * 收藏库唯一的数据出口。UI 只依赖这一层，不直接碰 DAO，
@@ -112,39 +111,55 @@ class ItemRepository(private val db: LinkLoomDatabase) {
      */
     suspend fun exportJson(): String {
         val items = itemDao.observeAll().first()
-        val tags = tagDao.getAll()
+        return BackupCodec.encode(items)
+    }
 
-        val root = JSONObject()
-        root.put("app", "LinkLoom")
-        root.put("schemaVersion", 1)
-        root.put("exportedAt", System.currentTimeMillis())
-        root.put("itemCount", items.size)
+    /**
+     * 从备份恢复。重复的条目会被跳过 —— 判重依据是「链接 + 标题 + 收藏时间」，
+     * 所以同一份备份导入两次不会产生副本，但同一链接在不同时间收藏两次仍会保留两条。
+     *
+     * @throws IllegalArgumentException 文件不是有效的备份
+     */
+    suspend fun importBackup(text: String): ImportResult {
+        // 先解析再开事务：解析失败时不用碰数据库
+        val backupItems = BackupCodec.decode(text)
 
-        val itemArray = JSONArray()
-        items.forEach { withTags ->
-            val o = JSONObject()
-            o.put("url", withTags.item.url ?: JSONObject.NULL)
-            o.put("title", withTags.item.title)
-            o.put("source", withTags.item.source)
-            o.put("excerpt", withTags.item.excerpt ?: JSONObject.NULL)
-            o.put("note", withTags.item.note ?: JSONObject.NULL)
-            o.put("author", withTags.item.author ?: JSONObject.NULL)
-            o.put("status", withTags.item.status)
-            o.put("createdAt", withTags.item.createdAt)
-            val tagArray = JSONArray()
-            withTags.tags.forEach { tagArray.put(it.name) }
-            o.put("tags", tagArray)
-            itemArray.put(o)
+        return db.withTransaction {
+            val existing = itemDao.getAll()
+            val seen = existing
+                .map { dedupeKey(it.url, it.title, it.createdAt) }
+                .toMutableSet()
+
+            var imported = 0
+            var skipped = 0
+
+            backupItems.forEach { backup ->
+                val key = dedupeKey(backup.url, backup.title, backup.createdAt)
+                if (!seen.add(key)) {
+                    skipped++
+                    return@forEach
+                }
+
+                val id = itemDao.insert(
+                    ItemEntity(
+                        url = backup.url,
+                        title = backup.title,
+                        source = backup.source.name,
+                        excerpt = backup.excerpt,
+                        note = backup.note,
+                        author = backup.author,
+                        rawText = backup.rawText,
+                        status = backup.status.name,
+                        createdAt = backup.createdAt,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                attachTags(id, backup.tags)
+                imported++
+            }
+
+            ImportResult(imported = imported, skipped = skipped, total = backupItems.size)
         }
-        root.put("items", itemArray)
-
-        val tagArray = JSONArray()
-        tags.forEach { tag ->
-            tagArray.put(JSONObject().put("name", tag.name).put("colorIndex", tag.colorIndex))
-        }
-        root.put("tags", tagArray)
-
-        return root.toString(2)
     }
 
     // ---------- 内部 ----------
@@ -165,6 +180,9 @@ class ItemRepository(private val db: LinkLoomDatabase) {
         }
         itemDao.insertCrossRefs(refs)
     }
+
+    private fun dedupeKey(url: String?, title: String, createdAt: Long): String =
+        "${url.orEmpty()}|$title|$createdAt"
 
     private fun defaultTitle(source: ItemSource): String = when (source) {
         ItemSource.DOUYIN -> "抖音视频"
